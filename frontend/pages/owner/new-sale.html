@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nueva venta · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <style>
+    .sale-layout { display: grid; grid-template-columns: 1fr 380px; gap: 24px; }
+    @media (max-width: 900px) { .sale-layout { grid-template-columns: 1fr; } }
+    .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); }
+    .cart-item__info { flex: 1; }
+    .cart-item__name { font-weight: 500; font-size: 14px; }
+    .cart-item__meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .cart-item__qty { display: flex; align-items: center; gap: 8px; }
+    .cart-item__qty button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-dark); background: #fff; font-weight: 700; }
+    .cart-item__qty button:hover { background: var(--bg); }
+    .cart-total { padding: 20px; border-top: 2px solid var(--border); background: var(--bg); }
+    .cart-total__row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; }
+    .cart-total__row.grand { font-size: 22px; font-weight: 700; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-dark); }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Nueva venta</h2>
+          <p>Selecciona productos y registra el pago</p>
+        </div>
+      </header>
+
+      <div class="sale-layout">
+        <div>
+          <div class="card mb-4">
+            <div class="card__body">
+              <input class="form-input" type="text" id="search" placeholder="Buscar producto por nombre o SKU..." autofocus>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card__body" style="padding:0">
+              <div class="table-wrapper">
+                <table class="table" id="productsTable">
+                  <thead><tr><th>Producto</th><th class="text-right">Precio</th><th class="text-right">Stock</th><th></th></tr></thead>
+                  <tbody><tr><td colspan="4" class="text-center text-muted" style="padding:40px">Cargando productos...</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card__header"><div class="card__title">🛒 Carrito</div></div>
+            <div id="cartItems" style="max-height:360px;overflow-y:auto">
+              <p class="text-muted text-center" style="padding:40px">Sin productos</p>
+            </div>
+            <div class="cart-total">
+              <div class="cart-total__row"><span>Subtotal</span><span id="cartSubtotal">$0.00</span></div>
+              <div class="cart-total__row"><span>IVA</span><span id="cartTax">$0.00</span></div>
+              <div class="cart-total__row grand"><span>Total</span><span id="cartTotal">$0.00</span></div>
+              <div style="margin-top:16px">
+                <label class="form-label">Método de pago</label>
+                <select class="form-select" id="paymentMethod">
+                  <option value="cash">Efectivo</option>
+                  <option value="card">Tarjeta</option>
+                  <option value="transfer">Transferencia</option>
+                  <option value="other">Otro</option>
+                </select>
+              </div>
+              <div style="margin-top:12px">
+                <label class="form-label">Monto recibido</label>
+                <input class="form-input" type="number" id="paymentAmount" placeholder="0.00" step="0.01" min="0">
+              </div>
+              <button class="btn btn--primary btn--block btn--lg mt-4" id="checkoutBtn" disabled>Registrar venta</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script src="/js/modules/new-sale.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/new-sale.html');
+  </script>
+</body>
+</html>

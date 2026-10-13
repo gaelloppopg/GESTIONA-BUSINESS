@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crear cuenta — Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%234f46e5'/><text x='50' y='68' font-family='Inter,Arial,sans-serif' font-size='52' font-weight='800' fill='white' text-anchor='middle'>GB</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/auth.css" />
+  <style>
+    .selected-plan {
+      border: 2px solid var(--primary);
+      background: var(--primary-light);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .selected-plan__info {
+      flex: 1;
+    }
+    .selected-plan__name {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--primary-dark);
+      margin-bottom: 2px;
+    }
+    .selected-plan__desc {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .selected-plan__price {
+      font-weight: 800;
+      font-size: 18px;
+      color: var(--primary);
+      white-space: nowrap;
+    }
+    .selected-plan__price small {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .plan-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 10px;
+      border-radius: 4px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .password-strength {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .password-strength__bar {
+      height: 100%;
+      width: 0%;
+      transition: width .3s, background .3s;
+    }
+    .auth-steps {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .auth-step {
+      flex: 1;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-light);
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+    }
+    .auth-step.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+  </style>
+</head>
+<body class="auth-body">
+  <div class="auth-container">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="auth-brand__logo">GB</div>
+        <h1>Crear cuenta</h1>
+        <p id="brandSubtitle">Comienza gratis</p>
+      </div>
+
+      <!-- Plan seleccionado (si viene ?plan=business) -->
+      <div class="selected-plan" id="selectedPlan" style="display:none">
+        <div class="selected-plan__info">
+          <div class="selected-plan__name" id="spName">Plan</div>
+          <div class="selected-plan__desc" id="spDesc">—</div>
+        </div>
+        <div class="selected-plan__price" id="spPrice">—</div>
+      </div>
+
+      <form id="registerForm" autocomplete="on">
+        <div class="form-group">
+          <label class="form-label">Nombre del negocio</label>
+          <input class="form-input" id="business_name" placeholder="Ej: Abarrotes La Estrella" required>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="form-group">
+            <label class="form-label">Nombre</label>
+            <input class="form-input" id="first_name" placeholder="Juan" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Apellido</label>
+            <input class="form-input" id="last_name" placeholder="Pérez">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Correo electrónico</label>
+          <input class="form-input" type="email" id="email" placeholder="tu@correo.com" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Teléfono <span class="text-muted" style="font-weight:400">(opcional)</span></label>
+          <input class="form-input" id="phone" placeholder="+52 55 1234 5678">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Contraseña</label>
+          <input class="form-input" type="password" id="password" placeholder="Mínimo 8 caracteres" required>
+          <div class="password-strength">
+            <div class="password-strength__bar" id="strengthBar"></div>
+          </div>
+          <div class="text-muted" style="font-size:11px;margin-top:4px">
+            8+ caracteres, mayúscula, minúscula y número.
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn--primary btn--block btn--lg" id="submitBtn">
+          <span id="btnText">Crear cuenta</span>
+        </button>
+
+        <div class="form-error" id="globalError" style="text-align:center;margin-top:12px"></div>
+      </form>
+
+      <div class="auth-register">
+        <p>¿Ya tienes cuenta? <a href="/pages/auth/login.html">Inicia sesión</a></p>
+      </div>
+    </div>
+
+    <p class="auth-footer">
+      © 2026 Gestiona Business · <a href="/">Inicio</a>
+    </p>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script>
+    Auth.redirectIfLoggedIn();
+
+    // ─────────────────────────────────────────────
+    // Leer el plan desde la URL (?plan=business)
+    // ─────────────────────────────────────────────
+    const PLANS = {
+      free: {
+        name: 'Free',
+        desc: '1 sucursal · 1 usuario · 100 productos',
+        price: 'Gratis',
+      },
+      business: {
+        name: 'Business',
+        desc: '3 sucursales · 5 usuarios · Reportes avanzados',
+        price: '$249',
+        priceSuffix: '/mes',
+        popular: true,
+      },
+      enterprise: {
+        name: 'Enterprise',
+        desc: '50 sucursales · 15 usuarios · API e integraciones',
+        price: '$799',
+        priceSuffix: '/mes',
+      },
+    };
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const selectedPlanCode = (urlParams.get('plan') || 'free').toLowerCase();
+    const selectedPlan = PLANS[selectedPlanCode] || PLANS.free;
+
+    // Mostrar el plan seleccionado si NO es free
+    if (selectedPlanCode !== 'free') {
+      document.getElementById('selectedPlan').style.display = 'flex';
+      document.getElementById('spName').innerHTML =
+        `Plan ${selectedPlan.name}` +
+        (selectedPlan.popular ? '<span class="plan-badge">POPULAR</span>' : '');
+      document.getElementById('spDesc').textContent = selectedPlan.desc;
+      document.getElementById('spPrice').innerHTML =
+        `${selectedPlan.price}${selectedPlan.priceSuffix ? '<small>' + selectedPlan.priceSuffix + '</small>' : ''}`;
+
+      document.getElementById('brandSubtitle').textContent = 'Serás redirigido al pago al continuar';
+      document.getElementById('btnText').textContent = `Continuar con ${selectedPlan.name}`;
+    }
+
+    // ─────────────────────────────────────────────
+    // Indicador de fortaleza de contraseña
+    // ─────────────────────────────────────────────
+    const passwordInput = document.getElementById('password');
+    const strengthBar = document.getElementById('strengthBar');
+    passwordInput.addEventListener('input', (e) => {
+      const v = e.target.value;
+      let score = 0;
+      if (v.length >= 8) score += 25;
+      if (/[A-Z]/.test(v)) score += 25;
+      if (/[a-z]/.test(v)) score += 25;
+      if (/[0-9]/.test(v)) score += 25;
+      strengthBar.style.width = score + '%';
+      strengthBar.style.background =
+        score < 50 ? 'var(--danger)' :
+        score < 100 ? 'var(--warning)' : 'var(--success)';
+    });
+
+    // ─────────────────────────────────────────────
+    // Submit
+    // ─────────────────────────────────────────────
+    const form = document.getElementById('registerForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const btnText = document.getElementById('btnText');
+    const globalError = document.getElementById('globalError');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      globalError.textContent = '';
+
+      const body = {
+        business_name: document.getElementById('business_name').value.trim(),
+        first_name: document.getElementById('first_name').value.trim(),
+        last_name: document.getElementById('last_name').value.trim() || null,
+        email: document.getElementById('email').value.trim(),
+        phone: document.getElementById('phone').value.trim() || null,
+        password: passwordInput.value,
+      };
+
+      if (!body.first_name || !body.email || !body.password) {
+        globalError.textContent = 'Completa los campos obligatorios.';
+        return;
+      }
+
+      submitBtn.disabled = true;
+      btnText.textContent = 'Creando cuenta...';
+
+      try {
+        // 1. Crear cuenta
+        const res = await fetch('/api/v1/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw data;
+
+        // 2. Guardar sesión
+        Session.save(data.data);
+
+        // 3. Si eligió un plan de pago → iniciar checkout
+        if (selectedPlanCode !== 'free') {
+          btnText.textContent = 'Redirigiendo al pago...';
+          try {
+            const checkout = await fetch('/api/v1/subscriptions/checkout', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${data.data.access_token}`,
+              },
+              body: JSON.stringify({ plan_code: selectedPlanCode }),
+            });
+            const checkoutData = await checkout.json();
+
+            if (!checkout.ok) {
+              // Pago no disponible: avisar y entrar al dashboard
+              Toast.warning(
+                'Cuenta creada',
+                'Los pagos no están configurados aún. Entrarás al plan FREE.'
+              );
+              setTimeout(() => {
+                window.location.href = '/pages/owner/dashboard.html';
+              }, 1500);
+              return;
+            }
+
+            // Redirigir a Mercado Pago
+            if (checkoutData.data?.init_point) {
+              window.location.href = checkoutData.data.init_point;
+              return;
+            }
+
+            // Si no hay init_point, entrar al dashboard igual
+            Toast.success('Cuenta creada', 'Bienvenido a Gestiona Business.');
+            setTimeout(() => {
+              window.location.href = '/pages/owner/dashboard.html';
+            }, 800);
+          } catch (err) {
+            console.error('Error al iniciar checkout:', err);
+            Toast.info('Cuenta creada', 'Puedes contratar tu plan después desde "Mi plan".');
+            setTimeout(() => {
+              window.location.href = '/pages/owner/dashboard.html';
+            }, 1500);
+          }
+        } else {
+          // Plan FREE: entrar directo al dashboard
+          Toast.success('¡Cuenta creada!', 'Bienvenido a Gestiona Business.');
+          setTimeout(() => {
+            window.location.href = '/pages/owner/dashboard.html';
+          }, 800);
+        }
+      } catch (err) {
+        submitBtn.disabled = false;
+        btnText.textContent = selectedPlanCode !== 'free'
+          ? `Continuar con ${selectedPlan.name}`
+          : 'Crear cuenta';
+        globalError.textContent = err.message || 'Error al crear la cuenta.';
+        Toast.error('Error', err.message || 'No se pudo crear la cuenta.');
+      }
+    });
+  </script>
+</body>
+</html>

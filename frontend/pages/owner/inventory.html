@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventario · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Inventario</h2>
+          <p id="invCount">Cargando...</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="lowStockOnly"> Solo stock bajo
+          </label>
+          <a class="btn btn--primary" href="/pages/owner/products.html">+ Producto</a>
+        </div>
+      </header>
+
+      <section class="kpi-grid">
+        <div class="kpi-card kpi-card--warning">
+          <div class="kpi-card__label">Stock bajo</div>
+          <div class="kpi-card__value" id="kpiLowStock">—</div>
+        </div>
+        <div class="kpi-card kpi-card--primary">
+          <div class="kpi-card__label">Total productos</div>
+          <div class="kpi-card__value" id="kpiTotalProducts">—</div>
+        </div>
+        <div class="kpi-card kpi-card--success">
+          <div class="kpi-card__label">Valor del inventario</div>
+          <div class="kpi-card__value" id="kpiInventoryValue">—</div>
+        </div>
+      </section>
+
+      <div class="card">
+        <div class="card__body" style="padding:0">
+          <div class="table-wrapper">
+            <table class="table" id="inventoryTable">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>SKU</th>
+                  <th>Sucursal</th>
+                  <th class="text-right">Stock</th>
+                  <th class="text-right">Mínimo</th>
+                  <th class="text-right">Valor</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="7" class="text-center text-muted" style="padding:40px">Cargando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/inventory.html');
+
+    const tbody = document.querySelector('#inventoryTable tbody');
+
+    async function load(lowStockOnly = false) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:40px">Cargando...</td></tr>';
+      try {
+        const url = '/inventory' + (lowStockOnly ? '?low_stock=true' : '');
+        const res = await Api.get(url);
+        const data = res.data || [];
+
+        document.getElementById('invCount').textContent = `${data.length} productos`;
+        document.getElementById('kpiTotalProducts').textContent = data.length;
+        document.getElementById('kpiLowStock').textContent = data.filter(d => Number(d.quantity) <= Number(d.min_stock)).length;
+
+        const totalValue = data.reduce((s, d) => s + (Number(d.quantity) * Number(d.cost)), 0);
+        document.getElementById('kpiInventoryValue').textContent = Fmt.money(totalValue);
+
+        if (!data.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:40px">Sin productos</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.map(d => {
+          const low = Number(d.quantity) <= Number(d.min_stock);
+          return `
+            <tr>
+              <td><strong>${d.product_name}</strong></td>
+              <td>${d.sku || '—'}</td>
+              <td>${d.branch_name}</td>
+              <td class="text-right"><span class="${low ? 'badge badge--danger' : ''}">${Fmt.number(d.quantity)}</span></td>
+              <td class="text-right">${Fmt.number(d.min_stock)}</td>
+              <td class="text-right">${Fmt.money(d.quantity * d.cost)}</td>
+              <td class="text-right">
+                <button class="btn btn--sm btn--secondary" data-adjust="${d.product_id}" data-branch="${d.branch_id}" data-qty="${d.quantity}">Ajustar</button>
+              </td>
+            </tr>`;
+        }).join('');
+
+        tbody.querySelectorAll('[data-adjust]').forEach(btn => {
+          btn.addEventListener('click', () => adjustStock(btn.dataset.adjust, btn.dataset.branch, btn.dataset.qty));
+        });
+      } catch (err) {
+        console.error(err);
+        Toast.error('Error', 'No se pudo cargar el inventario.');
+      }
+    }
+
+    async function adjustStock(productId, branchId, currentQty) {
+      const newQty = prompt(`Stock actual: ${currentQty}\n\nNuevo stock:`, currentQty);
+      if (newQty == null) return;
+      const reason = prompt('Motivo del ajuste:', 'Ajuste manual');
+      if (!reason) return;
+      try {
+        await Api.post('/inventory/adjust', {
+          branch_id: Number(branchId),
+          product_id: Number(productId),
+          new_quantity: Number(newQty),
+          reason,
+        });
+        Toast.success('Ajuste registrado', 'Inventario actualizado.');
+        load(document.getElementById('lowStockOnly').checked);
+      } catch (err) {
+        Toast.error('Error', err.message || 'No se pudo ajustar.');
+      }
+    }
+
+    document.getElementById('lowStockOnly').addEventListener('change', (e) => load(e.target.checked));
+    load(false);
+  </script>
+</body>
+</html>

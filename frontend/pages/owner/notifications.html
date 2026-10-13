@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notificaciones · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔔</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Notificaciones</h2>
+          <p id="notifCount">Cargando...</p>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn--secondary" id="markAllBtn">Marcar todas como leídas</button>
+          <button class="btn btn--primary" id="refreshBtn">Actualizar</button>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="card__body" id="list" style="padding:0">
+          <p class="text-muted text-center" style="padding:40px">Cargando...</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/notifications.html');
+
+    const icons = { info: 'ℹ️', success: '✅', warning: '⚠️', error: '❌' };
+
+    async function load() {
+      const el = document.getElementById('list');
+      el.innerHTML = '<p class="text-muted text-center" style="padding:40px">Cargando...</p>';
+      try {
+        const res = await Api.get('/notifications?limit=100');
+        const data = res.data || [];
+        document.getElementById('notifCount').textContent = `${data.length} notificaciones · ${res.meta.unread} sin leer`;
+
+        if (!data.length) {
+          el.innerHTML = '<p class="text-muted text-center" style="padding:60px">No tienes notificaciones.</p>';
+          return;
+        }
+
+        el.innerHTML = data.map(n => `
+          <div style="padding:16px 20px;border-bottom:1px solid var(--border);background:${n.read_at ? '#fff' : 'var(--primary-light)'};display:flex;gap:12px;align-items:flex-start">
+            <div style="font-size:20px">${icons[n.severity] || 'ℹ️'}</div>
+            <div style="flex:1">
+              <div style="font-weight:600;margin-bottom:2px">${n.title}</div>
+              <div class="text-muted" style="font-size:13px">${n.message || ''}</div>
+              <div class="text-muted" style="font-size:11px;margin-top:6px">${Fmt.timeAgo(n.created_at)} ${n.branch_name ? '· ' + n.branch_name : ''}</div>
+            </div>
+            ${!n.read_at ? `<button class="btn btn--sm btn--ghost" data-read="${n.id}">Marcar leída</button>` : ''}
+          </div>
+        `).join('');
+
+        el.querySelectorAll('[data-read]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            await Api.request('/notifications/' + btn.dataset.read + '/read', { method: 'PATCH' });
+            load();
+          });
+        });
+      } catch (err) {
+        console.error(err);
+        Toast.error('Error', 'No se pudieron cargar las notificaciones.');
+      }
+    }
+
+    document.getElementById('markAllBtn').addEventListener('click', async () => {
+      try {
+        await Api.request('/notifications/read-all', { method: 'PATCH' });
+        Toast.success('Listo', 'Todas marcadas como leídas.');
+        load();
+      } catch (err) { Toast.error('Error', err.message); }
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>

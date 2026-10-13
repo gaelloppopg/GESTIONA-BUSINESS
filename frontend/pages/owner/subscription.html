@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suscripción · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💎</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <style>
+    .plans-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      margin-top: 24px;
+    }
+    .plan-card {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 32px 28px 28px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: all .2s;
+    }
+    .plan-card:hover { border-color: var(--primary); box-shadow: var(--shadow-md); }
+    .plan-card.current {
+      border-color: var(--primary);
+      background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 100%);
+    }
+    .plan-card.current::after {
+      content: 'PLAN ACTUAL';
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--primary);
+      color: #fff;
+      font-size: 10px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .plan-card__icon {
+      width: 44px; height: 44px;
+      border-radius: var(--radius);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      margin-bottom: 14px;
+    }
+    .plan-card__name { font-size: 22px; font-weight: 700; }
+    .plan-card__price {
+      font-size: 38px; font-weight: 800;
+      letter-spacing: -0.03em;
+      margin: 12px 0 4px;
+    }
+    .plan-card__price small { font-size: 14px; font-weight: 400; color: var(--text-muted); }
+    .plan-card__desc {
+      font-size: 13px; color: var(--text-muted);
+      margin-bottom: 20px; min-height: 40px;
+    }
+    .plan-card__features {
+      list-style: none; padding: 0; margin: 0 0 24px; flex: 1;
+    }
+    .plan-card__features li {
+      padding: 6px 0; font-size: 13px;
+      display: flex; gap: 8px; align-items: flex-start;
+    }
+    .plan-card__features li::before {
+      content: '✓'; color: var(--success);
+      font-weight: 700; flex-shrink: 0;
+    }
+    .plan-card__features li.disabled::before { content: '✗'; color: var(--text-light); }
+    .plan-card__features li.disabled { color: var(--text-light); }
+
+    .status-badge {
+      display: inline-block; padding: 4px 10px;
+      border-radius: 20px; font-size: 11px;
+      font-weight: 700; letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .status-badge.active { background: #d1fae5; color: #065f46; }
+    .status-badge.free { background: #e0e7ff; color: #3730a3; }
+    .status-badge.payment_failed { background: #fef3c7; color: #92400e; }
+    .status-badge.canceled { background: #fee2e2; color: #991b1b; }
+    .status-badge.paused { background: #f3f4f6; color: #374151; }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Mi plan</h2>
+          <p id="subStatus">Cargando...</p>
+        </div>
+      </header>
+
+      <!-- Plan actual -->
+      <section class="card mb-4" id="currentCard">
+        <div class="card__body" id="currentInfo">
+          <p class="text-muted">Cargando tu plan actual...</p>
+        </div>
+      </section>
+
+      <!-- Comparativa de planes -->
+      <h3 style="margin-top:32px">Mejora tu plan</h3>
+      <p class="text-muted" style="font-size:13px">Desbloquea funciones avanzadas y aumenta los límites.</p>
+      <div class="plans-grid" id="plansGrid">
+        <p class="text-muted">Cargando planes...</p>
+      </div>
+
+      <!-- Historial de pagos -->
+      <h3 style="margin-top:40px">Historial de pagos</h3>
+      <div class="card mt-4">
+        <div class="card__body" style="padding:0">
+          <div class="table-wrapper">
+            <table class="table" id="paymentsTable">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Concepto</th>
+                  <th>Método</th>
+                  <th>Estado</th>
+                  <th class="text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="5" class="text-center text-muted" style="padding:30px">Sin pagos registrados</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/subscription.html');
+
+    const PLAN_ICONS = {
+      free: { emoji: '🌱', color: '#e0e7ff' },
+      business: { emoji: '🚀', color: '#dbeafe' },
+      enterprise: { emoji: '👑', color: '#fef3c7' },
+    };
+
+    const STATUS_LABELS = {
+      free: 'GRATIS',
+      active: 'ACTIVO',
+      payment_failed: 'PAGO PENDIENTE',
+      canceled: 'CANCELADO',
+      paused: 'PAUSADO',
+      suspended: 'SUSPENDIDO',
+    };
+
+    async function loadCurrent() {
+      try {
+        const res = await Api.get('/subscriptions/current');
+        const s = res.data;
+        if (!s) {
+          document.getElementById('currentInfo').innerHTML = '<p class="text-muted">Sin suscripción activa.</p>';
+          return;
+        }
+
+        const badgeClass = s.status === 'active' ? 'active' : s.status;
+        const priceLabel = s.price_mxn > 0 ? `${Fmt.money(s.price_mxn)}/mes` : 'Gratis';
+
+        document.getElementById('subStatus').textContent = `Plan ${s.plan_name} · ${priceLabel}`;
+        document.getElementById('currentInfo').innerHTML = `
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:24px;align-items:center">
+            <div>
+              <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">
+                <div style="width:52px;height:52px;border-radius:var(--radius);background:${PLAN_ICONS[s.plan_code]?.color || '#f3f4f6'};display:flex;align-items:center;justify-content:center;font-size:26px">
+                  ${PLAN_ICONS[s.plan_code]?.emoji || '📦'}
+                </div>
+                <div>
+                  <div style="font-size:24px;font-weight:700">${s.plan_name}</div>
+                  <span class="status-badge ${badgeClass}">${STATUS_LABELS[s.status] || s.status}</span>
+                </div>
+              </div>
+              ${s.next_payment_at ? `<div class="text-muted" style="font-size:12px">Próximo pago: ${Fmt.date(s.next_payment_at)}</div>` : ''}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3, auto);gap:24px">
+              <div style="text-align:center">
+                <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em">Sucursales</div>
+                <div style="font-size:22px;font-weight:700">${s.max_branches}</div>
+              </div>
+              <div style="text-align:center">
+                <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em">Usuarios</div>
+                <div style="font-size:22px;font-weight:700">${s.max_users}</div>
+              </div>
+              <div style="text-align:center">
+                <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em">Productos</div>
+                <div style="font-size:22px;font-weight:700">${Fmt.number(s.max_products)}</div>
+              </div>
+            </div>
+            ${s.status === 'active' ? `
+              <button class="btn btn--secondary" id="cancelSubBtn">Cancelar suscripción</button>
+            ` : ''}
+          </div>
+        `;
+
+        const cancelBtn = document.getElementById('cancelSubBtn');
+        if (cancelBtn) cancelBtn.addEventListener('click', cancelSubscription);
+      } catch (err) {
+        console.error(err);
+        document.getElementById('currentInfo').innerHTML = '<p class="text-muted">Error al cargar la suscripción.</p>';
+      }
+    }
+
+    async function loadPlans() {
+      try {
+        const [plansRes, currentRes] = await Promise.all([
+          Api.get('/subscriptions/plans'),
+          Api.get('/subscriptions/current').catch(() => ({ data: null })),
+        ]);
+        const plans = plansRes.data || [];
+        const currentCode = currentRes.data?.plan_code;
+
+        document.getElementById('plansGrid').innerHTML = plans.map(p => {
+          const isCurrent = p.code === currentCode;
+          const features = typeof p.features === 'string' ? JSON.parse(p.features) : (p.features || []);
+          const priceLabel = p.price_mxn > 0 ? `${Fmt.money(p.price_mxn)}<small>/mes</small>` : 'Gratis';
+
+          const baseFeatures = [
+            `${p.max_branches} sucursal${p.max_branches > 1 ? 'es' : ''}`,
+            `${p.max_users} usuario${p.max_users > 1 ? 's' : ''}`,
+            `${Fmt.number(p.max_products)} productos`,
+          ];
+          const featureList = [...baseFeatures, ...features.slice(0, 6).map(f => f.replace(/_/g, ' '))];
+
+          let buttonHtml;
+          if (isCurrent) {
+            buttonHtml = `<button class="btn btn--secondary btn--block" disabled>Plan actual</button>`;
+          } else if (p.price_mxn === 0) {
+            buttonHtml = `<button class="btn btn--secondary btn--block" disabled>Plan gratuito</button>`;
+          } else {
+            buttonHtml = `<button class="btn btn--primary btn--block" data-plan="${p.code}">Contratar ${p.name}</button>`;
+          }
+
+          return `
+            <div class="plan-card ${isCurrent ? 'current' : ''}">
+              <div class="plan-card__icon" style="background:${PLAN_ICONS[p.code]?.color || '#f3f4f6'}">
+                ${PLAN_ICONS[p.code]?.emoji || '📦'}
+              </div>
+              <div class="plan-card__name">${p.name}</div>
+              <div class="plan-card__price">${priceLabel}</div>
+              <div class="plan-card__desc">${p.description || ''}</div>
+              <ul class="plan-card__features">
+                ${featureList.map(f => `<li>${f}</li>`).join('')}
+              </ul>
+              ${buttonHtml}
+            </div>
+          `;
+        }).join('');
+
+        document.querySelectorAll('[data-plan]').forEach(btn => {
+          btn.addEventListener('click', () => startCheckout(btn.dataset.plan));
+        });
+      } catch (err) {
+        console.error(err);
+        document.getElementById('plansGrid').innerHTML = '<p class="text-muted">Error al cargar los planes.</p>';
+      }
+    }
+
+    async function loadPayments() {
+      try {
+        const res = await Api.get('/payments/mine?limit=20');
+        const data = res.data || [];
+        const tbody = document.querySelector('#paymentsTable tbody');
+        if (!data.length) {
+          tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding:30px">Sin pagos registrados</td></tr>';
+          return;
+        }
+        const statusBadge = {
+          approved: 'badge--success',
+          pending: 'badge--warning',
+          rejected: 'badge--danger',
+          refunded: 'badge--info',
+        };
+        tbody.innerHTML = data.map(p => `
+          <tr>
+            <td>${Fmt.datetime(p.created_at)}</td>
+            <td>${p.concept || 'Suscripción'}</td>
+            <td>${p.payment_method || 'Mercado Pago'}</td>
+            <td><span class="badge ${statusBadge[p.status] || 'badge--muted'}">${p.status}</span></td>
+            <td class="text-right"><strong>${Fmt.money(p.amount)}</strong></td>
+          </tr>
+        `).join('');
+      } catch {
+        // Silencioso, no es crítico
+      }
+    }
+
+    async function startCheckout(planCode) {
+      try {
+        const res = await Api.post('/subscriptions/checkout', { plan_code: planCode });
+        const { init_point } = res.data;
+        if (!init_point) {
+          Toast.info('Próximamente', 'El sistema de pagos estará disponible pronto.');
+          return;
+        }
+        window.location.href = init_point;
+      } catch (err) {
+        if (err.code === 'MP_NOT_CONFIGURED') {
+          Toast.warning('Pagos no configurados', 'Contacta al administrador.');
+        } else {
+          Toast.error('Error', err.message || 'No se pudo iniciar el pago.');
+        }
+      }
+    }
+
+    async function cancelSubscription() {
+      if (!confirm('¿Seguro que quieres cancelar tu suscripción? Volverás al plan FREE.')) return;
+      try {
+        await Api.post('/subscriptions/cancel', {});
+        Toast.success('Cancelada', 'Tu suscripción volvió al plan FREE.');
+        loadCurrent();
+        loadPlans();
+      } catch (err) {
+        Toast.error('Error', err.message);
+      }
+    }
+
+    loadCurrent();
+    loadPlans();
+    loadPayments();
+
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('status') === 'success') {
+      Toast.success('¡Pago recibido!', 'Tu plan se actualizará en unos segundos.');
+      setTimeout(() => { loadCurrent(); loadPlans(); loadPayments(); }, 2000);
+    }
+  </script>
+</body>
+</html>

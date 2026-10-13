@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reportes · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Reportes</h2>
+          <p>Análisis del desempeño del negocio</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="date" class="form-input" id="from" style="width:150px">
+          <input type="date" class="form-input" id="to" style="width:150px">
+          <button class="btn btn--primary" id="refreshBtn">Actualizar</button>
+        </div>
+      </header>
+
+      <section class="kpi-grid" id="profitKpis"></section>
+
+      <section class="grid-2">
+        <div class="card">
+          <div class="card__header"><div class="card__title">📈 Ventas por día</div></div>
+          <div class="card__body"><canvas id="chartSales" height="220"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card__header"><div class="card__title">💰 Gastos por categoría</div></div>
+          <div class="card__body"><canvas id="chartExpenses" height="220"></canvas></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__header"><div class="card__title">🏆 Top productos por ingresos</div></div>
+        <div class="card__body" style="padding:0">
+          <div class="table-wrapper">
+            <table class="table" id="topTable">
+              <thead><tr><th>Producto</th><th class="text-right">Unidades</th><th class="text-right">Ingresos</th><th class="text-right">Costo</th><th class="text-right">Utilidad</th></tr></thead>
+              <tbody><tr><td colspan="5" class="text-center text-muted" style="padding:40px">Cargando...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/reports.html');
+
+    const today = new Date();
+    const ago = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
+    document.getElementById('from').value = ago.toISOString().slice(0, 10);
+    document.getElementById('to').value = today.toISOString().slice(0, 10);
+
+    let salesChartInstance, expenseChartInstance;
+
+    async function load() {
+      const from = document.getElementById('from').value;
+      const to = document.getElementById('to').value;
+      const q = `?from=${from}&to=${to}`;
+
+      try {
+        const [profit, sales, expenses, top] = await Promise.all([
+          Api.get('/reports/profit' + q),
+          Api.get('/reports/sales' + q),
+          Api.get('/reports/expenses' + q),
+          Api.get('/reports/top-products' + q + '&limit=10'),
+        ]);
+
+        renderProfit(profit.data);
+        renderSalesChart(sales.data.daily);
+        renderExpenseChart(expenses.data.by_category);
+        renderTop(top.data);
+      } catch (err) {
+        console.error(err);
+        Toast.error('Error', 'No se pudieron cargar los reportes.');
+      }
+    }
+
+    function renderProfit(p) {
+      document.getElementById('profitKpis').innerHTML = `
+        <div class="kpi-card kpi-card--primary"><div class="kpi-card__label">Ingresos</div><div class="kpi-card__value">${Fmt.money(p.revenue)}</div></div>
+        <div class="kpi-card kpi-card--warning"><div class="kpi-card__label">Costo de ventas</div><div class="kpi-card__value">${Fmt.money(p.cogs)}</div></div>
+        <div class="kpi-card kpi-card--info"><div class="kpi-card__label">Gastos operativos</div><div class="kpi-card__value">${Fmt.money(p.expenses)}</div></div>
+        <div class="kpi-card kpi-card--success">
+          <div class="kpi-card__label">Utilidad neta</div>
+          <div class="kpi-card__value">${Fmt.money(p.net_profit)}</div>
+          <div class="kpi-card__delta up">Margen ${p.margin_pct.toFixed(1)}%</div>
+        </div>`;
+    }
+
+    function renderSalesChart(daily) {
+      const sorted = [...daily].reverse();
+      const ctx = document.getElementById('chartSales').getContext('2d');
+      if (salesChartInstance) salesChartInstance.destroy();
+      salesChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: sorted.map(d => new Date(d.date).toLocaleDateString('es-MX', { day: '2-digit', month: 'short' })),
+          datasets: [{ label: 'Ventas', data: sorted.map(d => d.total), backgroundColor: '#4f46e5', borderRadius: 6 }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { callback: v => '$' + v } } },
+        },
+      });
+    }
+
+    function renderExpenseChart(byCategory) {
+      if (!byCategory.length) {
+        document.getElementById('chartExpenses').parentElement.innerHTML = '<p class="text-muted text-center" style="padding:40px">Sin gastos</p>';
+        return;
+      }
+      const colors = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#6b7280', '#8b5cf6', '#06b6d4', '#ec4899'];
+      const ctx = document.getElementById('chartExpenses').getContext('2d');
+      if (expenseChartInstance) expenseChartInstance.destroy();
+      expenseChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: byCategory.map(d => d.category),
+          datasets: [{ data: byCategory.map(d => d.total), backgroundColor: colors, borderWidth: 0 }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } } },
+        },
+      });
+    }
+
+    function renderTop(data) {
+      const tbody = document.querySelector('#topTable tbody');
+      if (!data.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding:40px">Sin ventas</td></tr>';
+        return;
+      }
+      tbody.innerHTML = data.map(p => `
+        <tr>
+          <td><strong>${p.product_name}</strong></td>
+          <td class="text-right">${Fmt.number(p.units)}</td>
+          <td class="text-right">${Fmt.money(p.revenue)}</td>
+          <td class="text-right">${Fmt.money(p.cost)}</td>
+          <td class="text-right"><strong style="color:var(--success)">${Fmt.money(p.profit)}</strong></td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>

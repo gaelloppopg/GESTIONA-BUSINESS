@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2 id="greeting">Hola 👋</h2>
+          <p id="subtitle">Resumen de tu negocio</p>
+        </div>
+        <div>
+          <span class="badge badge--muted" id="cashStatus">Caja: —</span>
+        </div>
+      </header>
+
+      <section class="kpi-grid">
+        <div class="kpi-card kpi-card--primary">
+          <div class="kpi-card__label">Ventas hoy</div>
+          <div class="kpi-card__value" id="kpiSalesToday">$0.00</div>
+          <div class="kpi-card__delta" id="kpiSalesTodayCount">0 transacciones</div>
+        </div>
+        <div class="kpi-card kpi-card--success">
+          <div class="kpi-card__label">Ventas del mes</div>
+          <div class="kpi-card__value" id="kpiSalesMonth">$0.00</div>
+          <div class="kpi-card__delta" id="kpiGrowth">—</div>
+        </div>
+        <div class="kpi-card kpi-card--info">
+          <div class="kpi-card__label">Utilidad estimada</div>
+          <div class="kpi-card__value" id="kpiProfit">$0.00</div>
+          <div class="kpi-card__delta" id="kpiMargin">—</div>
+        </div>
+        <div class="kpi-card kpi-card--warning">
+          <div class="kpi-card__label">Stock bajo</div>
+          <div class="kpi-card__value" id="kpiLowStock">0</div>
+          <div class="kpi-card__delta">productos por reabastecer</div>
+        </div>
+      </section>
+
+      <section class="grid-2">
+        <div class="card">
+          <div class="card__header"><div class="card__title">Ventas últimos 30 días</div></div>
+          <div class="card__body"><canvas id="chartSales" height="220"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card__header"><div class="card__title">Métodos de pago</div></div>
+          <div class="card__body"><canvas id="chartPayments" height="220"></canvas></div>
+        </div>
+      </section>
+
+      <section class="grid-2">
+        <div class="card">
+          <div class="card__header"><div class="card__title">🏆 Top productos</div></div>
+          <div class="card__body" style="padding:0">
+            <div class="table-wrapper">
+              <table class="table" id="topProductsTable">
+                <thead><tr><th>Producto</th><th class="text-right">Vendidos</th><th class="text-right">Ingresos</th></tr></thead>
+                <tbody><tr><td colspan="3" class="text-center text-muted" style="padding:40px">Cargando...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card__header"><div class="card__title">📋 Actividad reciente</div></div>
+          <div class="card__body" style="padding:0">
+            <div id="recentActivity" style="max-height:340px;overflow-y:auto;padding:16px">
+              <p class="text-muted text-center" style="padding:20px">Cargando...</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script src="/js/modules/dashboard.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/dashboard.html');
+  </script>
+</body>
+</html>

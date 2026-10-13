@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Empleados · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👔</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Empleados</h2>
+          <p id="empCount">Cargando...</p>
+        </div>
+      </header>
+
+      <section class="kpi-grid" id="summary"></section>
+
+      <div class="card">
+        <div class="card__body" style="padding:0">
+          <div class="table-wrapper">
+            <table class="table" id="employeesTable">
+              <thead>
+                <tr><th>Nombre</th><th>Puesto</th><th>Rol</th><th>Sucursal</th><th>Última actividad</th><th>Estado</th></tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="6" class="text-center text-muted" style="padding:40px">Cargando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/employees.html');
+
+    const badgePresence = {
+      online: '<span class="badge badge--success">🟢 Online</span>',
+      idle: '<span class="badge badge--warning">🟡 Inactivo</span>',
+      offline: '<span class="badge badge--muted">🔴 Desconectado</span>',
+    };
+
+    async function load() {
+      try {
+        const res = await Api.get('/employees');
+        const data = res.data || [];
+        document.getElementById('empCount').textContent = `${data.length} usuarios`;
+
+        const online = data.filter(d => d.presence === 'online').length;
+        const idle = data.filter(d => d.presence === 'idle').length;
+        const offline = data.filter(d => d.presence === 'offline').length;
+
+        document.getElementById('summary').innerHTML = `
+          <div class="kpi-card kpi-card--success"><div class="kpi-card__label">Online</div><div class="kpi-card__value">${online}</div></div>
+          <div class="kpi-card kpi-card--warning"><div class="kpi-card__label">Inactivos</div><div class="kpi-card__value">${idle}</div></div>
+          <div class="kpi-card kpi-card--primary"><div class="kpi-card__label">Desconectados</div><div class="kpi-card__value">${offline}</div></div>
+          <div class="kpi-card kpi-card--info"><div class="kpi-card__label">Total</div><div class="kpi-card__value">${data.length}</div></div>
+        `;
+
+        const tbody = document.querySelector('#employeesTable tbody');
+        tbody.innerHTML = data.map(u => `
+          <tr>
+            <td>
+              <strong>${u.first_name} ${u.last_name || ''}</strong>
+              <div class="text-muted" style="font-size:12px">${u.email}</div>
+            </td>
+            <td>${u.position || '—'}</td>
+            <td><span class="badge badge--info">${u.role_name}</span></td>
+            <td>${u.branch_name || '—'}</td>
+            <td>${u.last_activity_at ? Fmt.timeAgo(u.last_activity_at) : 'Nunca'}</td>
+            <td>${badgePresence[u.presence]}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error(err);
+        Toast.error('Error', 'No se pudieron cargar los empleados.');
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

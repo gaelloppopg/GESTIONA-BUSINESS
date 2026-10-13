@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Caja · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💵</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Caja</h2>
+          <p id="cashStatus">Verificando estado...</p>
+        </div>
+        <div id="actions"></div>
+      </header>
+      <div id="content">
+        <p class="text-muted text-center" style="padding:60px">Cargando...</p>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center">
+    <div style="background:#fff;border-radius:var(--radius-lg);padding:28px;max-width:480px;width:92%" id="modalContent"></div>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/cash.html');
+
+    const content = document.getElementById('content');
+    const actions = document.getElementById('actions');
+
+    async function load() {
+      content.innerHTML = '<p class="text-muted text-center" style="padding:60px">Cargando...</p>';
+      actions.innerHTML = '';
+      try {
+        const res = await Api.get('/cash/current');
+        const data = res.data;
+
+        if (!data) {
+          document.getElementById('cashStatus').textContent = 'Sin caja abierta';
+          actions.innerHTML = `<button class="btn btn--primary" id="openBtn">+ Abrir caja</button>`;
+          document.getElementById('openBtn').addEventListener('click', openModal);
+          content.innerHTML = `
+            <div class="empty-state">
+              <div style="font-size:48px;margin-bottom:16px">💵</div>
+              <p>No hay ninguna caja abierta en esta sucursal.</p>
+            </div>`;
+          return;
+        }
+
+        document.getElementById('cashStatus').textContent = `Abierta desde ${Fmt.datetime(data.opened_at)} · ${data.branch_name}`;
+        actions.innerHTML = `
+          <button class="btn btn--secondary" id="moveBtn">+ Movimiento</button>
+          <button class="btn btn--danger" id="closeBtn">Cerrar caja</button>
+        `;
+        document.getElementById('moveBtn').addEventListener('click', movementModal);
+        document.getElementById('closeBtn').addEventListener('click', closeModal);
+
+        const inflows = data.movements.filter(m => ['sale','in','deposit'].includes(m.movement_type)).reduce((s, m) => s + Number(m.amount), 0);
+        const outflows = data.movements.filter(m => ['out','withdraw'].includes(m.movement_type)).reduce((s, m) => s + Number(m.amount), 0);
+        const expected = Number(data.opening_amount) + inflows - outflows;
+
+        content.innerHTML = `
+          <section class="kpi-grid">
+            <div class="kpi-card kpi-card--primary"><div class="kpi-card__label">Fondo inicial</div><div class="kpi-card__value">${Fmt.money(data.opening_amount)}</div></div>
+            <div class="kpi-card kpi-card--success"><div class="kpi-card__label">Entradas</div><div class="kpi-card__value">${Fmt.money(inflows)}</div></div>
+            <div class="kpi-card kpi-card--warning"><div class="kpi-card__label">Salidas</div><div class="kpi-card__value">${Fmt.money(outflows)}</div></div>
+            <div class="kpi-card kpi-card--info"><div class="kpi-card__label">Esperado</div><div class="kpi-card__value">${Fmt.money(expected)}</div></div>
+          </section>
+
+          <div class="card">
+            <div class="card__header"><div class="card__title">Movimientos de la sesión</div></div>
+            <div class="card__body" style="padding:0">
+              <div class="table-wrapper">
+                <table class="table">
+                  <thead><tr><th>Hora</th><th>Tipo</th><th>Concepto</th><th>Usuario</th><th class="text-right">Monto</th></tr></thead>
+                  <tbody>
+                    ${data.movements.length ? data.movements.map(m => `
+                      <tr>
+                        <td>${Fmt.datetime(m.created_at)}</td>
+                        <td><span class="badge ${['sale','in','deposit'].includes(m.movement_type) ? 'badge--success' : 'badge--danger'}">${m.movement_type}</span></td>
+                        <td>${m.concept || '—'}</td>
+                        <td>${m.first_name ? m.first_name + ' ' + (m.last_name || '') : '—'}</td>
+                        <td class="text-right"><strong>${Fmt.money(m.amount)}</strong></td>
+                      </tr>`).join('') : '<tr><td colspan="5" class="text-center text-muted" style="padding:40px">Sin movimientos</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>`;
+      } catch (err) {
+        console.error(err);
+        content.innerHTML = `<p class="text-muted text-center" style="padding:60px">Error al cargar la caja.</p>`;
+      }
+    }
+
+    const modal = document.getElementById('modal');
+    const modalContent = document.getElementById('modalContent');
+    function closeModalEl() { modal.style.display = 'none'; }
+
+    function openModal() {
+      modalContent.innerHTML = `
+        <h3 style="margin-bottom:20px">Abrir caja</h3>
+        <div class="form-group"><label class="form-label">Fondo inicial</label><input class="form-input" type="number" id="mAmount" step="0.01" value="0"></div>
+        <div class="form-group"><label class="form-label">Notas</label><input class="form-input" id="mNotes"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+          <button class="btn btn--secondary" id="cBtn">Cancelar</button>
+          <button class="btn btn--primary" id="sBtn">Abrir</button>
+        </div>`;
+      modal.style.display = 'flex';
+      document.getElementById('cBtn').addEventListener('click', closeModalEl);
+      document.getElementById('sBtn').addEventListener('click', async () => {
+        try {
+          await Api.post('/cash/open', {
+            opening_amount: Number(document.getElementById('mAmount').value) || 0,
+            notes: document.getElementById('mNotes').value.trim() || null,
+          });
+          Toast.success('Caja abierta', '');
+          closeModalEl();
+          load();
+        } catch (err) { Toast.error('Error', err.message); }
+      });
+    }
+
+    function movementModal() {
+      modalContent.innerHTML = `
+        <h3 style="margin-bottom:20px">Movimiento de caja</h3>
+        <div class="form-group">
+          <label class="form-label">Tipo</label>
+          <select class="form-select" id="mType">
+            <option value="in">Entrada</option>
+            <option value="out">Salida</option>
+            <option value="withdraw">Retiro</option>
+            <option value="deposit">Depósito</option>
+          </select>
+        </div>
+        <div class="form-group"><label class="form-label">Monto</label><input class="form-input" type="number" id="mAmount" step="0.01"></div>
+        <div class="form-group"><label class="form-label">Concepto</label><input class="form-input" id="mConcept"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+          <button class="btn btn--secondary" id="cBtn">Cancelar</button>
+          <button class="btn btn--primary" id="sBtn">Registrar</button>
+        </div>`;
+      modal.style.display = 'flex';
+      document.getElementById('cBtn').addEventListener('click', closeModalEl);
+      document.getElementById('sBtn').addEventListener('click', async () => {
+        try {
+          await Api.post('/cash/movement', {
+            movement_type: document.getElementById('mType').value,
+            amount: Number(document.getElementById('mAmount').value),
+            concept: document.getElementById('mConcept').value.trim() || null,
+          });
+          Toast.success('Movimiento registrado', '');
+          closeModalEl();
+          load();
+        } catch (err) { Toast.error('Error', err.message); }
+      });
+    }
+
+    function closeModal() {
+      modalContent.innerHTML = `
+        <h3 style="margin-bottom:20px">Cerrar caja</h3>
+        <p class="text-muted mb-4">Ingresa el monto contado físicamente.</p>
+        <div class="form-group"><label class="form-label">Efectivo contado</label><input class="form-input" type="number" id="mDeclared" step="0.01"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+          <button class="btn btn--secondary" id="cBtn">Cancelar</button>
+          <button class="btn btn--danger" id="sBtn">Cerrar caja</button>
+        </div>`;
+      modal.style.display = 'flex';
+      document.getElementById('cBtn').addEventListener('click', closeModalEl);
+      document.getElementById('sBtn').addEventListener('click', async () => {
+        try {
+          const r = await Api.post('/cash/close', { declared_amount: Number(document.getElementById('mDeclared').value) });
+          const d = r.data;
+          Toast.success('Caja cerrada', `Esperado: ${Fmt.money(d.expected)} · Diferencia: ${Fmt.money(d.difference)}`);
+          closeModalEl();
+          load();
+        } catch (err) { Toast.error('Error', err.message); }
+      });
+    }
+
+    load();
+  </script>
+</body>
+</html>

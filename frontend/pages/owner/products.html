@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Productos · Gestiona Business</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏷️</text></svg>">
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <h1>Gestiona Business</h1>
+        <p id="userRole">—</p>
+      </div>
+      <nav class="sidebar__nav"></nav>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <div>
+          <h2>Productos</h2>
+          <p id="prodCount">Cargando...</p>
+        </div>
+        <div style="display:flex;gap:8px">
+          <input class="form-input" id="searchInput" placeholder="Buscar..." style="width:220px">
+          <button class="btn btn--primary" id="newProductBtn">+ Nuevo producto</button>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="card__body" style="padding:0">
+          <div class="table-wrapper">
+            <table class="table" id="productsTable">
+              <thead>
+                <tr><th>SKU</th><th>Nombre</th><th>Unidad</th><th class="text-right">Costo</th><th class="text-right">Precio</th><th class="text-right">IVA</th><th>Estado</th></tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="7" class="text-center text-muted" style="padding:40px">Cargando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center">
+    <div style="background:#fff;border-radius:var(--radius-lg);padding:28px;max-width:480px;width:92%">
+      <h3 style="margin-bottom:20px">Nuevo producto</h3>
+      <div class="form-group">
+        <label class="form-label">SKU</label>
+        <input class="form-input" id="mSku">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nombre *</label>
+        <input class="form-input" id="mName">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+        <div class="form-group"><label class="form-label">Costo</label><input class="form-input" type="number" id="mCost" step="0.01" value="0"></div>
+        <div class="form-group"><label class="form-label">Precio</label><input class="form-input" type="number" id="mPrice" step="0.01" value="0"></div>
+        <div class="form-group"><label class="form-label">IVA %</label><input class="form-input" type="number" id="mTax" value="16"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Unidad</label>
+        <select class="form-select" id="mUnit">
+          <option value="pza">Pieza</option>
+          <option value="kg">Kilogramo</option>
+          <option value="lt">Litro</option>
+          <option value="caja">Caja</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+        <button class="btn btn--secondary" id="cancelBtn">Cancelar</button>
+        <button class="btn btn--primary" id="saveBtn">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/ui/toast.js"></script>
+  <script src="/js/ui/format.js"></script>
+  <script src="/js/core/session.js"></script>
+  <script src="/js/core/api.js"></script>
+  <script src="/js/core/auth.js"></script>
+  <script src="/js/core/sidebar.js"></script>
+  <script>
+    if (!Auth.requireAuth()) throw new Error('no auth');
+    Sidebar.render('/pages/owner/products.html');
+
+    const tbody = document.querySelector('#productsTable tbody');
+
+    async function load(q = '') {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:40px">Cargando...</td></tr>';
+      try {
+        const res = await Api.get('/products' + (q ? '?q=' + encodeURIComponent(q) : ''));
+        const data = res.data || [];
+        document.getElementById('prodCount').textContent = `${res.meta.total} productos`;
+
+        if (!data.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:40px">Sin productos</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = data.map(p => `
+          <tr>
+            <td>${p.sku || '—'}</td>
+            <td><strong>${p.name}</strong></td>
+            <td>${p.unit}</td>
+            <td class="text-right">${Fmt.money(p.cost)}</td>
+            <td class="text-right"><strong>${Fmt.money(p.price)}</strong></td>
+            <td class="text-right">${p.tax_rate}%</td>
+            <td><span class="badge ${p.status === 'active' ? 'badge--success' : 'badge--muted'}">${p.status}</span></td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error(err);
+        Toast.error('Error', 'No se pudieron cargar los productos.');
+      }
+    }
+
+    const modal = document.getElementById('modal');
+    document.getElementById('newProductBtn').addEventListener('click', () => {
+      ['mSku','mName'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('mCost').value = '0';
+      document.getElementById('mPrice').value = '0';
+      document.getElementById('mTax').value = '16';
+      document.getElementById('mUnit').value = 'pza';
+      modal.style.display = 'flex';
+    });
+    document.getElementById('cancelBtn').addEventListener('click', () => modal.style.display = 'none');
+
+    document.getElementById('saveBtn').addEventListener('click', async () => {
+      const body = {
+        sku: document.getElementById('mSku').value.trim() || null,
+        name: document.getElementById('mName').value.trim(),
+        cost: Number(document.getElementById('mCost').value),
+        price: Number(document.getElementById('mPrice').value),
+        tax_rate: Number(document.getElementById('mTax').value),
+        unit: document.getElementById('mUnit').value,
+      };
+      if (!body.name) { Toast.warning('Falta nombre', 'Ingresa el nombre del producto.'); return; }
+      try {
+        await Api.post('/products', body);
+        Toast.success('Producto creado', body.name);
+        modal.style.display = 'none';
+        load();
+      } catch (err) { Toast.error('Error', err.message || 'No se pudo crear.'); }
+    });
+
+    let t;
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      clearTimeout(t);
+      t = setTimeout(() => load(e.target.value.trim()), 300);
+    });
+
+    load();
+  </script>
+</body>
+</html>
